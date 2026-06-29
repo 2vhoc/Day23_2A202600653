@@ -2,7 +2,20 @@
 
 Support-ticket agent xây bằng **LangGraph**: state management, conditional routing, retry loop, human-in-the-loop (HITL), persistence, metrics và report.
 
-Lab này đã implement đầy đủ graph, nodes, routing, metrics và report. Chạy `make run-scenarios` để sinh `outputs/metrics.json` và `reports/lab_report.md`.
+## Deliverables (nộp bài)
+
+| File | Link |
+|---|---|
+| **Lab Report** | [reports/lab_report.md](reports/lab_report.md) |
+| **Metrics JSON** | [outputs/metrics.json](outputs/metrics.json) |
+| Report template | [reports/lab_report_template.md](reports/lab_report_template.md) |
+
+Chạy lại toàn bộ scenarios và regenerate deliverables:
+
+```bash
+make run-scenarios   # → outputs/metrics.json + reports/lab_report.md
+make grade-local     # validate metrics schema
+```
 
 ---
 
@@ -38,6 +51,8 @@ START → intake → classify → [route_after_classify]
 
 **LLM bắt buộc:** `classify_node` (structured output), `answer_node` (grounded generation).
 
+Chi tiết kiến trúc, Mermaid diagram, metrics table → xem [Lab Report](reports/lab_report.md).
+
 ---
 
 ## Cấu trúc project
@@ -71,14 +86,13 @@ python -m venv .venv
 source .venv/bin/activate
 
 pip install -e '.[dev,openai,sqlite]'
-# hoặc: pip install langchain-anthropic / langchain-google-genai
 
 cp .env.example .env
 # Sửa .env — xem mục LLM bên dưới
 
-make test            # unit tests (smoke tests cần API key)
-make run-scenarios   # chạy 7 scenarios → metrics + report
-make grade-local     # validate metrics.json
+make test
+make run-scenarios
+make grade-local
 ```
 
 ---
@@ -105,16 +119,13 @@ LLM_MODEL=gemini-2.5-flash
 ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-Nếu gặp `No LLM API key found`:
-1. Kiểm tra `.env` có key chưa
-2. Chạy từ đúng thư mục project
-3. `unset OPENAI_API_KEY` nếu trước đó export key rỗng trong shell
+> **Lưu ý:** Không commit file `.env` (đã có trong `.gitignore`).
 
 ---
 
 ## Scenarios
 
-File `data/sample/scenarios.jsonl` — 7 kịch bản:
+File [`data/sample/scenarios.jsonl`](data/sample/scenarios.jsonl) — 7 kịch bản:
 
 | ID | Route | Đặc biệt |
 |---|---|---|
@@ -126,15 +137,13 @@ File `data/sample/scenarios.jsonl` — 7 kịch bản:
 | S06_delete | `risky` | `requires_approval=true` |
 | S07_dead_letter | `error` | `max_attempts=1` → dead letter ngay |
 
-**Quy tắc classify (priority):** `risky` > `tool` > `missing_info` > `error` > `simple`
-
-> Không hard-code theo `scenario_id`. Route phải dựa trên LLM classification.
+**Priority classify:** `risky` > `tool` > `missing_info` > `error` > `simple`
 
 ---
 
 ## Metrics & Report
 
-### Metrics bắt buộc (`outputs/metrics.json`)
+### Metrics — [outputs/metrics.json](outputs/metrics.json)
 
 | Field | Mô tả |
 |---|---|
@@ -146,19 +155,9 @@ File `data/sample/scenarios.jsonl` — 7 kịch bản:
 | `avg_latency_ms` | Latency trung bình mỗi scenario |
 | `resume_success` | Có state history từ checkpointer |
 
-Mỗi scenario có: `nodes_visited`, `retry_count`, `interrupt_count`, `latency_ms`, `errors`, `state_validation_errors`.
+### Report — [reports/lab_report.md](reports/lab_report.md)
 
-### Report bắt buộc (`reports/lab_report.md`)
-
-Tự sinh khi chạy `make run-scenarios`, gồm:
-- Architecture diagram (Mermaid)
-- State schema
-- Test cases
-- Metrics table
-- Failure analysis
-- Improvement plan
-
-Điền **tên** ở section 1 trước khi nộp.
+Bao gồm: architecture diagram (Mermaid), state schema, test cases, metrics table, failure analysis, improvement plan.
 
 ---
 
@@ -170,23 +169,22 @@ Tự sinh khi chạy `make run-scenarios`, gồm:
 | `make test` | Chạy pytest |
 | `make lint` | Ruff linter |
 | `make typecheck` | Mypy |
-| `make run-scenarios` | Chạy scenarios → `outputs/metrics.json` + `reports/lab_report.md` |
+| `make run-scenarios` | Chạy scenarios → [metrics.json](outputs/metrics.json) + [lab_report.md](reports/lab_report.md) |
 | `make grade-local` | Validate schema metrics |
-| `make clean` | Xóa cache và output |
+| `make clean` | Xóa cache (⚠️ cũng xóa `outputs/*.json`) |
 
 ---
 
 ## Persistence
 
-Mặc định dùng `MemorySaver`. SQLite:
+Mặc định `MemorySaver`. Bật SQLite trong [`configs/lab.yaml`](configs/lab.yaml):
 
 ```yaml
-# configs/lab.yaml
 checkpointer: sqlite
 database_url: outputs/checkpoints.db
 ```
 
-Mỗi scenario dùng `thread_id = thread-{scenario_id}`. CLI set `resume_success=true` khi `get_state_history()` trả về checkpoint.
+Mỗi scenario dùng `thread_id = thread-{scenario_id}`.
 
 ---
 
@@ -202,7 +200,7 @@ Mỗi scenario dùng `thread_id = thread-{scenario_id}`. CLI set `resume_success
 | Metrics & tests | 15 |
 | Report & demo | 10 |
 
-**Checkpoint:** code chạy được + `outputs/metrics.json` + `reports/lab_report.md`.
+**Checkpoint:** code chạy được + [outputs/metrics.json](outputs/metrics.json) + [reports/lab_report.md](reports/lab_report.md).
 
 ---
 
@@ -213,20 +211,18 @@ Mỗi scenario dùng `thread_id = thread-{scenario_id}`. CLI set `resume_success
 - [x] `make test` pass
 - [x] `make run-scenarios` → metrics + report
 - [x] `make grade-local` pass
-- [ ] Điền tên trong `reports/lab_report.md`
+- [x] Report hoàn chỉnh → [reports/lab_report.md](reports/lab_report.md)
+- [ ] Push [outputs/metrics.json](outputs/metrics.json) lên repo
 - [ ] Demo: giải thích được 1 route + 1 failure mode
 
 ---
 
-## Extensions đã có
+## Extensions
 
-- SQLite checkpointer (`persistence.py`)
+- SQLite checkpointer ([`persistence.py`](src/langgraph_agent_lab/persistence.py))
 - Mermaid diagram trong report
-- State validation sau mỗi run
-- Latency measurement per scenario
-- Mock HITL (`approval_node`); bật `LANGGRAPH_INTERRUPT=true` cho real interrupt
-
-**Có thể thêm:** Streamlit UI, LLM-as-judge trong `evaluate_node`, parallel fan-out với `Send()`, crash recovery demo.
+- State validation + latency measurement
+- Mock HITL (`approval_node`)
 
 ---
 
@@ -234,9 +230,17 @@ Mỗi scenario dùng `thread_id = thread-{scenario_id}`. CLI set `resume_success
 
 | Lỗi | Cách fix |
 |---|---|
-| `No LLM API key found` | Kiểm tra `.env`, chạy từ đúng thư mục |
-| `NameError: route` trong classify | Dùng `response.route`, không phải `route` |
+| `No LLM API key found` | Kiểm tra `.env`, chạy từ đúng thư mục project |
 | Graph treo | Thiếu edge tới `finalize → END` |
 | Retry vô hạn | Check `attempt < max_attempts` trong `route_after_retry` |
-| S07 fail | `max_attempts=1` → phải vào `dead_letter` sau 1 retry |
-| Smoke tests skip | Cần API key trong `.env` khi chạy `test_graph_smoke.py` |
+| Mất metrics sau clean | `make clean` xóa `outputs/*.json` — commit trước khi clean |
+
+---
+
+## Tài liệu thêm
+
+- [Lab Report](reports/lab_report.md)
+- [Metrics JSON](outputs/metrics.json)
+- [Rubric](docs/RUBRIC.md)
+- [Metrics spec](docs/METRICS.md)
+- [Lab Guide](docs/LAB_GUIDE.md)
