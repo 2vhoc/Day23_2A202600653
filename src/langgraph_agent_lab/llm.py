@@ -12,6 +12,23 @@ Usage in nodes:
 from __future__ import annotations
 
 import os
+from pathlib import Path
+
+
+def _load_dotenv_if_needed() -> None:
+    """Load .env when keys are not already in the process environment."""
+    if any(os.getenv(k) for k in ("GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY")):
+        return
+    for path in (Path.cwd() / ".env", Path(__file__).resolve().parents[2] / ".env"):
+        if not path.is_file():
+            continue
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            os.environ.setdefault(key.strip(), value.strip().strip("'\""))
+        return
 
 
 def get_llm(model: str | None = None, temperature: float = 0.0):
@@ -21,9 +38,12 @@ def get_llm(model: str | None = None, temperature: float = 0.0):
     1. GEMINI_API_KEY → ChatGoogleGenerativeAI
     2. OPENAI_API_KEY → ChatOpenAI
     3. ANTHROPIC_API_KEY → ChatAnthropic
+    
 
     Override model with the `model` parameter or LLM_MODEL env var.
     """
+    _load_dotenv_if_needed()
+    base_url = os.getenv("BASE_URL")
     if os.getenv("GEMINI_API_KEY"):
         try:
             from langchain_google_genai import ChatGoogleGenerativeAI
@@ -36,11 +56,15 @@ def get_llm(model: str | None = None, temperature: float = 0.0):
         )
 
     if os.getenv("OPENAI_API_KEY"):
+        # if not base_url:
+        #     base_url = "https://api"
         try:
             from langchain_openai import ChatOpenAI
+
         except ImportError as exc:
             raise RuntimeError("Install: pip install langchain-openai") from exc
         return ChatOpenAI(
+            base_url=base_url,
             model=model or os.getenv("LLM_MODEL", "gpt-4o-mini"),
             temperature=temperature,
         )

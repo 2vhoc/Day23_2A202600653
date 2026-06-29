@@ -18,15 +18,18 @@ env/
 *.swo
 *~
 
-# Environment
+# Secrets — never commit
 .env
 
-# Persistence
+# SQLite checkpoints (regenerated locally)
 checkpoints.db
 checkpoints.db-wal
 checkpoints.db-shm
+outputs/checkpoints.db
+outputs/checkpoints.db-wal
+outputs/checkpoints.db-shm
 
-# Testing
+# Testing / tooling caches
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
@@ -37,5 +40,10 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
-# Hidden grading — do NOT distribute to students
+# Instructor-only grading data
 data/grading/
+
+# ── COMMIT these for grading (do NOT add to this file) ──
+# outputs/metrics.json
+# reports/lab_report.md
+# src/, tests/, configs/, data/sample/

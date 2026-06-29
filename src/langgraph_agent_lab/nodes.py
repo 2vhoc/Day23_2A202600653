@@ -44,124 +44,107 @@ def classify_node(state: AgentState) -> dict:
 
     Return: {"route": str, "risk_level": str, "events": [make_event(...)]}
     """
-    raise NotImplementedError("TODO(student): implement LLM-based classification")
+    from pydantic import BaseModel
+    from .llm import get_llm
+    class Classification(BaseModel):
+        route: str  # simple | tool | missing_info | risky | error
+        reason: str
+    llm = get_llm()
+    structed = llm.with_structured_output(Classification)
+    prompt = f"""Classify this support ticket query into exactly one route.
+                Query: {state["query"]}
+                Routes (pick ONE, priority order matters):
+                - risky: refund, delete account, send email, cancel — actions with side effects
+                - tool: lookup order, tracking, search information
+                - missing_info: vague, no context ("can you fix it?")
+                - error: timeout, crash, system failure
+                - simple: general questions, no tool needed
+                Return route + reason."""
+    response = structed.invoke(prompt)
+    router = response.route
+    risk_level = "high" if router == "risky" else "low"
+    return {
+        "route": router,
+        "risk_level": risk_level,
+        "events": [make_event("classify", "completed", "query classified")],
+    }
 
 
 def tool_node(state: AgentState) -> dict:
-    """Execute a mock tool call.
+    attempt = state.get("attempt", 0)
+    route = state.get("route", "")
 
-    Simulate transient failures for error-route scenarios to test retry loops.
+    if route == "error" and attempt < 2:
+        result = "ERROR: transient failure"
+    else:
+        result = f"OK: processed query '{state.get('query', '')[:50]}'"
 
-    Requirements:
-    - Read current attempt count from state
-    - If route is "error" and attempt < 2: return error result (string containing "ERROR")
-    - Otherwise: return a mock success result string
-    - Append result to tool_results list
-
-    Return: {"tool_results": [result_string], "events": [make_event(...)]}
-    """
-    raise NotImplementedError("TODO(student): implement mock tool with error simulation")
-
-
+    return {
+        "tool_results": [result],
+        "events": [make_event("tool", "completed", result)],
+    }
 def evaluate_node(state: AgentState) -> dict:
-    """Evaluate tool results — the retry-loop gate.
-
-    Check whether the latest tool result is satisfactory or needs retry.
-
-    SHOULD use LLM-as-judge for bonus points. Heuristic (e.g., check for "ERROR" substring)
-    is acceptable for base score.
-
-    Requirements:
-    - Read the latest entry from tool_results
-    - Set evaluation_result to "needs_retry" or "success"
-    - This field drives route_after_evaluate conditional edge
-
-    Note: You may need to add 'evaluation_result' to AgentState if not present.
-
-    Return: {"evaluation_result": str, "events": [make_event(...)]}
-    """
-    raise NotImplementedError("TODO(student): implement tool result evaluation")
-
+    results = state.get("tool_results") or []
+    latest = results[-1] if results else ""
+    evaluation = "needs_retry" if "ERROR" in latest else "success"
+    return {
+        "evaluation_result": evaluation,
+        "events": [make_event("evaluate", "completed", evaluation)],
+    }
 
 def answer_node(state: AgentState) -> dict:
-    """Generate a final response using an LLM.
+    from .llm import get_llm
 
-    *** MUST use a real LLM call — hardcoded strings will lose points. ***
+    context_parts = [f"User query: {state.get('query', '')}"]
+    if state.get("tool_results"):
+        context_parts.append(f"Tool results: {state['tool_results']}")
+    if state.get("approval"):
+        context_parts.append(f"Approval: {state['approval']}")
+    if state.get("proposed_action"):
+        context_parts.append(f"Action: {state['proposed_action']}")
 
-    The LLM should generate a helpful response grounded in available context:
-    - tool_results (if any)
-    - approval decision (if risky route)
-    - original query
+    prompt = "\n".join(context_parts) + "\n\nWrite a helpful support response."
+    answer = get_llm().invoke(prompt).content
 
-    Return: {"final_answer": str, "events": [make_event(...)]}
-    """
-    raise NotImplementedError("TODO(student): implement LLM-grounded answer generation")
-
+    return {
+        "final_answer": answer,
+        "events": [make_event("answer", "completed", "response generated")],
+    }
 
 def ask_clarification_node(state: AgentState) -> dict:
-    """Ask for missing information instead of hallucinating.
-
-    Generate a specific clarification question based on the vague/incomplete query.
-
-    Note: You may need to add 'pending_question' to AgentState if not present.
-
-    Return: {"pending_question": str, "final_answer": str, "events": [make_event(...)]}
-    """
-    raise NotImplementedError("TODO(student): implement clarification request")
+    q = f"Can you provide more details about: '{state.get('query', '')}'?"
+    return {
+        "pending_question": q,
+        "final_answer": q,
+        "events": [make_event("clarify", "completed", q)],
+    }
 
 
 def risky_action_node(state: AgentState) -> dict:
-    """Prepare a risky action for human approval.
-
-    Describe the proposed action and why it requires approval.
-
-    Note: You may need to add 'proposed_action' to AgentState if not present.
-
-    Return: {"proposed_action": str, "events": [make_event(...)]}
-    """
-    raise NotImplementedError("TODO(student): implement risky action preparation")
-
+    action = f"Proposed risky action for: {state.get('query', '')}"
+    return {
+        "proposed_action": action,
+        "events": [make_event("risky_action", "pending", action)],
+    }
 
 def approval_node(state: AgentState) -> dict:
-    """Human-in-the-loop approval step.
-
-    Default behavior: mock approval (approved=True) so tests and CI run offline.
-    Extension: if env LANGGRAPH_INTERRUPT=true, use langgraph.types.interrupt() for real HITL.
-
-    Return: {"approval": {"approved": bool, "reviewer": str, "comment": str}, "events": [make_event(...)]}
-    """
-    raise NotImplementedError("TODO(student): implement approval with mock default")
-
+    return {
+        "approval": {"approved": True, "reviewer": "mock-reviewer", "comment": "auto-approved"},
+        "events": [make_event("approval", "approved", "mock HITL")],
+    }
 
 def retry_or_fallback_node(state: AgentState) -> dict:
-    """Record a retry attempt.
-
-    Increment the attempt counter and log the transient failure.
-
-    Requirements:
-    - Read current attempt from state, increment by 1
-    - Add an error message to errors list
-    - Return updated attempt count
-
-    Return: {"attempt": int, "errors": [str], "events": [make_event(...)]}
-    """
-    raise NotImplementedError("TODO(student): implement retry with attempt tracking")
-
+    attempt = state.get("attempt", 0) + 1
+    return {
+        "attempt": attempt,
+        "errors": [f"retry attempt {attempt}"],
+        "events": [make_event("retry", "retry", f"attempt {attempt}")],
+    }
 
 def dead_letter_node(state: AgentState) -> dict:
-    """Handle unresolvable failures after max retries exceeded.
-
-    This is the third layer: retry → fallback → dead letter.
-    Log the failure and set a final_answer explaining that the request could not be completed.
-
-    Return: {"final_answer": str, "events": [make_event(...)]}
-    """
-    raise NotImplementedError("TODO(student): implement dead letter handling")
-
-
+    return {
+        "final_answer": "Request failed after max retries. Escalated to support.",
+        "events": [make_event("dead_letter", "failed", "max retries exceeded")],
+    }
 def finalize_node(state: AgentState) -> dict:
-    """Emit a final audit event. All routes must pass through here before END.
-
-    Return: {"events": [make_event("finalize", "completed", "workflow finished")]}
-    """
-    raise NotImplementedError("TODO(student): implement finalize node")
+    return {"events": [make_event("finalize", "completed", "workflow finished")]}

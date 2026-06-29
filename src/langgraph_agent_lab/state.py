@@ -44,6 +44,10 @@ class AgentState(TypedDict, total=False):
     TODO(student): decide which fields should be append-only and which should be overwritten.
     The current annotations give a safe starting point for auditability.
     """
+    evaluation_result: str      # "success" | "needs_retry" — dùng cho retry loop
+    pending_question: str       # câu hỏi làm rõ (missing_info)
+    proposed_action: str        # mô tả hành động risky
+    approval: dict              # {"approved": bool, "reviewer": str, "comment": str}
 
     thread_id: str
     scenario_id: str

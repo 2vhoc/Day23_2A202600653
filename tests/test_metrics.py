@@ -5,15 +5,20 @@ from langgraph_agent_lab.state import make_event
 def test_metric_from_state_success():
     state = {
         "scenario_id": "S",
+        "thread_id": "thread-S",
         "route": "simple",
         "final_answer": "ok",
-        "events": [make_event("intake", "completed", "ok"), make_event("answer", "completed", "ok")],
+        "events": [
+            make_event("intake", "completed", "ok"),
+            make_event("answer", "completed", "ok"),
+            make_event("finalize", "completed", "ok"),
+        ],
         "errors": [],
         "approval": None,
     }
     metric = metric_from_state(state, expected_route="simple", approval_required=False)
     assert metric.success is True
-    assert metric.nodes_visited == 2
+    assert metric.nodes_visited == 3
 
 
 def test_metric_from_state_route_mismatch():
